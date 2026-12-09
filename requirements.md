@@ -1,0 +1,1 @@
+scikit-learn joblib opencv-python mediapipe numpy

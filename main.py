@@ -1,10 +1,7 @@
 import cv2
 import time
-from matplotlib.pyplot import clf
 import mediapipe as mp
 import numpy as np
-from mediapipe.tasks import python
-from mediapipe.tasks.python import vision
 import hand_classifier
 
 # load camera, models
@@ -31,6 +28,7 @@ gesture_options = GestureRecognizerOptions(
     num_hands=1,
 )
 
+# helper for classifier
 def extract_features(hand_landmarks):
     # convert 21 landmarks to a (21, 3) array
     coords = np.array([[lm.x, lm.y, lm.z] for lm in hand_landmarks], dtype=np.float32)
@@ -74,7 +72,7 @@ with (ImageSegmenter.create_from_options(options) as segmenter,
 
         # check the hand sign (early room check so we won't have to do the feature extraction if we don't need to)
         gesture_result = recognizer.recognize_for_video(mp_image, timestamp_ms)
-        if room is not None and gesture_result.gestures:
+        if room and gesture_result.gestures:
             features = extract_features(gesture_result.hand_landmarks[0]).reshape(1, -1)
             custom_sign = hand_classifier.predict(features)[0]
             confidence = np.max(hand_classifier.predict_proba(features))
