@@ -1,51 +1,16 @@
 import cv2
 import time
+import joblib
 import mediapipe as mp
 import numpy as np
-import hand_classifier
+from helpers import extract_features, create_hand_landmarker, create_image_segmenter
 
 # load camera, models
 cap = cv2.VideoCapture(0)
-
-BaseOptions = mp.tasks.BaseOptions
-ImageSegmenter = mp.tasks.vision.ImageSegmenter
-ImageSegmenterOptions = mp.tasks.vision.ImageSegmenterOptions
-VisionRunningMode = mp.tasks.vision.RunningMode
-
-options = ImageSegmenterOptions(
-    base_options=BaseOptions(model_asset_path="deeplab_v3.tflite"),
-    running_mode=VisionRunningMode.VIDEO,
-    output_category_mask=False,
-    output_confidence_masks=True,
-)
-
-GestureRecognizer = mp.tasks.vision.GestureRecognizer
-GestureRecognizerOptions = mp.tasks.vision.GestureRecognizerOptions
-
-gesture_options = GestureRecognizerOptions(
-    base_options=BaseOptions(model_asset_path="gesture_recognizer.task"),
-    running_mode=VisionRunningMode.VIDEO,
-    num_hands=1,
-)
-
-# helper for classifier
-def extract_features(hand_landmarks):
-    # convert 21 landmarks to a (21, 3) array
-    coords = np.array([[lm.x, lm.y, lm.z] for lm in hand_landmarks], dtype=np.float32)
-    
-    # center around wrist (landmark 0)
-    coords -= coords[0]
-    
-    # scale normalize
-    max_dist = np.max(np.linalg.norm(coords, axis=1))
-    if max_dist > 0:
-        coords /= max_dist
-        
-    return coords.flatten()
+csc = joblib.load("data/custom_sign.pkl")
 
 # image processing
-with (ImageSegmenter.create_from_options(options) as segmenter,
-      GestureRecognizer.create_from_options(gesture_options) as recognizer):
+with (create_image_segmenter() as segmenter, create_hand_landmarker() as recognizer):
     room = None
     start_time = time.monotonic()
 
@@ -74,8 +39,8 @@ with (ImageSegmenter.create_from_options(options) as segmenter,
         gesture_result = recognizer.recognize_for_video(mp_image, timestamp_ms)
         if room and gesture_result.gestures:
             features = extract_features(gesture_result.hand_landmarks[0]).reshape(1, -1)
-            custom_sign = hand_classifier.predict(features)[0]
-            confidence = np.max(hand_classifier.predict_proba(features))
+            custom_sign = csc.predict(features)[0]
+            confidence = np.max(csc.predict_proba(features))
             
             # disappear :D
             if confidence > 0.8:
