@@ -3,7 +3,13 @@ Very useful for meetings in teams when you want to ligthen up everyone's mood
 
 ## How to use
 First run train_csc.py to choose the sign with which you will disappear. To record the sign press (and hold) 'r'. When enough data is generater - press t.
-Then you can run main.py and everything should work
+Then you can run main.py and you have 2 choices: you can either load presaved image in data/room.jpg, or you can get room by pressing 's', exiting the webcam area, and after TIME_TO_SAVE second the room will be saved in variable.
+#### If you did everything correctly, everything will work with your hand gesture :D
+
+### Constants:
+N_NEIGHBORS - level of complexity for KNN model
+TIME_TO_DISAPPEAR - how fast disappear from the screen
+TIME_TO_SAVE - after this amount of second the picture of empty room will be saved
 
 P.S. Later will be added connection to Microsoft Teams feature
 
