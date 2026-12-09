@@ -28,15 +28,21 @@ with create_hand_landmarker() as landmarker:
         result = landmarker.detect_for_video(mp_image, ts)
         key = cv2.waitKey(1) & 0xFF
 
+        cv2.imshow('frame', frame)
+
         if result.hand_landmarks:
             features = extract_features(result.hand_landmarks[0])
 
             # save sample if 'r' is pressed
             if key == ord('r'):
-                label = chr(key)
+                label = 'custom_sign'
                 x.append(features)
                 y.append(label)
                 print(f"Saved sample for sign '{label}' (Total: {len(y)})")
+            else:
+                label = 'default_sign'
+                x.append(features)
+                y.append(label)
 
         # save and train model if 't' is pressed
         if key == ord('t') and len(set(y)) >= 2:

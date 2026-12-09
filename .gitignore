@@ -226,3 +226,6 @@ __marimo__/
 
 # Other files and directories to ignore
 todo.txt
+hand_landmarker.task
+deeplab_v3.tflite
+data/

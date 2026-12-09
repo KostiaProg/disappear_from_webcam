@@ -5,7 +5,7 @@ import mediapipe as mp
 import numpy as np
 from helpers import extract_features, create_hand_landmarker, create_image_segmenter
 
-TIME_TO_DISAPPEAR = 60 # frames
+TIME_TO_DISAPPEAR = 10 # frames
 
 # load camera, models
 cap = cv2.VideoCapture(0)
@@ -19,12 +19,12 @@ with (create_image_segmenter() as segmenter, create_hand_landmarker() as recogni
 
     # process each frame
     while cap.isOpened():
-        ret, current_frame = cap.read()
+        ret, frame = cap.read()
         if not ret:
             break
 
         # convert to mediapipe image
-        rgb_frame = cv2.cvtColor(current_frame, cv2.COLOR_BGR2RGB)
+        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
 
         # segment
@@ -32,35 +32,36 @@ with (create_image_segmenter() as segmenter, create_hand_landmarker() as recogni
         result = segmenter.segment_for_video(mp_image, timestamp_ms)
 
         # load the room without you
-        conf_mask = result.confidence_masks[15].numpy_view()
+        conf_mask = result.confidence_masks[15].numpy_view().squeeze()
         person_pixels = np.count_nonzero(conf_mask > 0.7)
         person_in_frame = (person_pixels / conf_mask.size) > 0.02
         if not person_in_frame:
-            room = current_frame
+            room = frame.copy()
 
         # already disappeared, keep the room
         if i >= TIME_TO_DISAPPEAR:
-            current_frame[background_mask] = room[background_mask]
+            show_frame = room
         else:
             # check the hand sign (early room check so we won't have to do the feature extraction if we don't need to)
-            gesture_result = recognizer.recognize_for_video(mp_image, timestamp_ms)
-            if room and gesture_result.gestures:
+            gesture_result = recognizer.detect_for_video(mp_image, timestamp_ms)
+            if room is not None and gesture_result.hand_landmarks:
                 features = extract_features(gesture_result.hand_landmarks[0]).reshape(1, -1)
                 custom_sign = csc.predict(features)[0]
                 confidence = np.max(csc.predict_proba(features))
                 
                 # disappear :D
-                if confidence > 0.8:
+                if custom_sign == 'custom_sign' and confidence > 0.8:
                     i += 1
                     alpha = i / float(TIME_TO_DISAPPEAR)
                     beta = 1.0 - alpha
 
-                    background_mask = np.logical_not(conf_mask > 0.5)
-                    current_frame[background_mask] = cv2.addWeighted(current_frame[background_mask], beta, room[background_mask], alpha, 0.0)
+                    show_frame = cv2.addWeighted(frame, beta, room, alpha, 0.0)
+            else:
+                show_frame = frame
 
 
         # show the frame and exit
-        cv2.imshow('frame', current_frame)
+        cv2.imshow('frame', show_frame)
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 
