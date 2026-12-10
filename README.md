@@ -7,9 +7,11 @@ Then you can run main.py and you have 2 choices: you can either load presaved im
 #### If you did everything correctly, everything will work with your hand gesture :D
 
 ### Constants:
+
 N_NEIGHBORS - level of complexity for KNN model
 TIME_TO_DISAPPEAR - how fast disappear from the screen
 TIME_TO_SAVE - after this amount of second the picture of empty room will be saved
+FONT, FONT_SCALE, THICKNESS - parameters of displayed text during "room screenshot"
 
 P.S. Later will be added connection to Microsoft Teams feature
 
