@@ -54,7 +54,7 @@ with (create_image_segmenter() as segmenter,
         if key == ord('s'):
             save_trigger_time = time.monotonic()
             
-        if loaded_room is None and save_trigger_time is not None and (time.monotonic() - save_trigger_time) >= TIME_TO_SAVE:
+        if loaded_room is None and save_trigger_time is not None and (time.monotonic() - save_trigger_time) <= TIME_TO_SAVE:
             conf_mask = result.confidence_masks[15].numpy_view().squeeze()
             person_pixels = np.count_nonzero(conf_mask > 0.7)
             person_in_frame = (person_pixels / conf_mask.size) > 0.02
