@@ -29,10 +29,13 @@ with (create_image_segmenter() as segmenter,
       pyvirtualcam.Camera(width=w, height=h, fps=fps, fmt=PixelFormat.BGR) as cam):
     got_room = None
     loaded_room = cv2.imread("data/room.jpg")
+    if loaded_room is not None:
+        cv2.resize(loaded_room, (w, h))
 
     i = 0
     start_time = time.monotonic()
     save_trigger_time = None
+    saved_banner_until = 0
 
     # process each frame
     while cap.isOpened():
@@ -50,71 +53,59 @@ with (create_image_segmenter() as segmenter,
 
         # load the room without you
         key = cv2.waitKey(1) & 0xFF
-
         if key == ord('s'):
             save_trigger_time = time.monotonic()
-            
-        if loaded_room is None and save_trigger_time is not None and (time.monotonic() - save_trigger_time) <= TIME_TO_SAVE:
-            conf_mask = result.confidence_masks[15].numpy_view().squeeze()
-            person_pixels = np.count_nonzero(conf_mask > 0.7)
-            person_in_frame = (person_pixels / conf_mask.size) > 0.02
-            if not person_in_frame:
-                got_room = frame.copy()
 
-        # choose between saved and current loaded
-        if loaded_room is not None:
-            room = loaded_room.copy()
-        else:
-            room = got_room.copy()
+        # room screenshot
+        if loaded_room is None and save_trigger_time is not None:
+            remaining = math.ceil(TIME_TO_SAVE - (time.monotonic() - save_trigger_time))
 
-        # already disappeared, keep the room
-        if i >= TIME_TO_DISAPPEAR:
-            show_frame = room
-        else:
-            # check the hand sign (early room check so we won't have to do the feature extraction if we don't need to)
-            gesture_result = recognizer.detect_for_video(mp_image, timestamp_ms)
-            if (got_room is not None or loaded_room is not None) and gesture_result.hand_landmarks:
-                features = extract_features(gesture_result.hand_landmarks[0]).reshape(1, -1)
-                custom_sign = csc.predict(features)[0]
-                confidence = np.max(csc.predict_proba(features))
-                
-                # disappear :D
-                if custom_sign == 'custom_sign' and confidence > 0.8:
-                    i += 1
-                    alpha = i / float(TIME_TO_DISAPPEAR)
-                    beta = 1.0 - alpha
-
-                    if loaded_room is not None:
-                        room = loaded_room.copy()
-                    else:
-                        room = got_room.copy()
-                    
-                    show_frame = cv2.addWeighted(frame, beta, room, alpha, 0.0)
+            if remaining > 0:
+                # write timer
+                text = str(remaining)
+                (text_w, text_h), _ = cv2.getTextSize(text, FONT, FONT_SCALE, THICKNESS)
+                cv2.putText(frame, text, ((w - text_w) // 2, (h + text_h) // 2), FONT, FONT_SCALE, (0, 255, 0), THICKNESS)
             else:
-                if save_trigger_time is not None:
-                    remaining = math.ceil(TIME_TO_SAVE - (time.monotonic() - save_trigger_time))
+                # save screenshot
+                conf_mask = result.confidence_masks[15].numpy_view().squeeze()
+                person_pixels = np.count_nonzero(conf_mask > 0.7)
+                person_in_frame = (person_pixels / conf_mask.size) > 0.02
+                if not person_in_frame:
+                    got_room = frame.copy()
+                    save_trigger_time = None
+                    saved_banner_until = time.monotonic() + 1.0
 
-                    if remaining > -1:
-                        if remaining > 0:
-                            text = str(remaining)
-                        else:
-                            text = "Saved!"
+        # print Saved!
+        if time.monotonic() < saved_banner_until:
+            text = "Saved!"
+            (text_w, text_h), _ = cv2.getTextSize(text, FONT, FONT_SCALE, THICKNESS)
+            cv2.putText(frame, text, ((w - text_w) // 2, (h + text_h) // 2), FONT, FONT_SCALE, (0, 255, 0), THICKNESS)
 
-                        (text_w, text_h), _ = cv2.getTextSize(text, FONT, FONT_SCALE, THICKNESS)
-                        x = (w - text_w) // 2
-                        y = (h + text_h) // 2
-
-                        cv2.putText(frame, text, (x, y), FONT, FONT_SCALE, (0, 255, 0), THICKNESS)
-                    else:
-                        save_trigger_time = None
-
-                show_frame = frame
-
+        room = loaded_room if loaded_room is not None else got_room
+        
+        if room is not None:
+            if i >= TIME_TO_DISAPPEAR:
+                frame = room.copy()
+            elif got_room is not None or loaded_room is not None:
+                # check the hand sign (early room check so we won't have to do the feature extraction if we don't need to)
+                gesture_result = recognizer.detect_for_video(mp_image, timestamp_ms)
+                if gesture_result.hand_landmarks:
+                    features = extract_features(gesture_result.hand_landmarks[0]).reshape(1, -1)
+                    custom_sign = csc.predict(features)[0]
+                    confidence = np.max(csc.predict_proba(features))
+                    
+                    # disappear :D
+                    if custom_sign == 'custom_sign' and confidence > 0.8:
+                        i += 1
+                        alpha = i / float(TIME_TO_DISAPPEAR)
+                        beta = 1.0 - alpha
+                        
+                        frame = cv2.addWeighted(frame, beta, room, alpha, 0.0)
 
         # show the frame and exit
         cam.send(frame)
         cam.sleep_until_next_frame()
-        cv2.imshow('frame', show_frame)
+        cv2.imshow('frame', frame)
 
         # exit if 'q' is pressed
         if key == ord('q'):
