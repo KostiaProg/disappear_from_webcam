@@ -4,17 +4,29 @@ import math
 import joblib
 import mediapipe as mp
 import numpy as np
+import pyvirtualcam
+from pyvirtualcam import PixelFormat
 from helpers import extract_features, create_hand_landmarker, create_image_segmenter
 
-TIME_TO_DISAPPEAR = 10
+TIME_TO_DISAPPEAR = 5
 TIME_TO_SAVE = 3 # seconds
+
+FONT = cv2.FONT_HERSHEY_SIMPLEX
+FONT_SCALE = 3.0
+THICKNESS = 14
 
 # load camera, models
 cap = cv2.VideoCapture(0)
 csc = joblib.load("data/custom_sign.pkl")
 
+w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+fps = int(cap.get(cv2.CAP_PROP_FPS)) or 30
+
 # image processing
-with (create_image_segmenter() as segmenter, create_hand_landmarker() as recognizer):
+with (create_image_segmenter() as segmenter,
+      create_hand_landmarker() as recognizer,
+      pyvirtualcam.Camera(width=w, height=h, fps=fps, fmt=PixelFormat.BGR) as cam):
     got_room = None
     loaded_room = cv2.imread("data/room.jpg")
 
@@ -47,7 +59,6 @@ with (create_image_segmenter() as segmenter, create_hand_landmarker() as recogni
             person_pixels = np.count_nonzero(conf_mask > 0.7)
             person_in_frame = (person_pixels / conf_mask.size) > 0.02
             if not person_in_frame:
-                save_trigger_time = None
                 got_room = frame.copy()
 
         # choose between saved and current loaded
@@ -81,26 +92,31 @@ with (create_image_segmenter() as segmenter, create_hand_landmarker() as recogni
                     show_frame = cv2.addWeighted(frame, beta, room, alpha, 0.0)
             else:
                 if save_trigger_time is not None:
-                    remaining = int(TIME_TO_SAVE - (time.monotonic() - save_trigger_time))
+                    remaining = math.ceil(TIME_TO_SAVE - (time.monotonic() - save_trigger_time))
 
-                    if remaining > 0:
-                        text = str(math.ceil(remaining))
-                        font = cv2.FONT_HERSHEY_SIMPLEX
-                        font_scale = 3.0
-                        thickness = 14
+                    if remaining > -1:
+                        if remaining > 0:
+                            text = str(remaining)
+                        else:
+                            text = "Saved!"
 
-                        (text_w, text_h), _ = cv2.getTextSize(text, font, font_scale, thickness)
-                        h, w, _ = frame.shape
+                        (text_w, text_h), _ = cv2.getTextSize(text, FONT, FONT_SCALE, THICKNESS)
                         x = (w - text_w) // 2
                         y = (h + text_h) // 2
 
-                        cv2.putText(frame, text, (x, y), font, font_scale, (0, 0, 255), thickness)
+                        cv2.putText(frame, text, (x, y), FONT, FONT_SCALE, (0, 255, 0), THICKNESS)
+                    else:
+                        save_trigger_time = None
 
                 show_frame = frame
 
 
         # show the frame and exit
+        cam.send(frame)
+        cam.sleep_until_next_frame()
         cv2.imshow('frame', show_frame)
+
+        # exit if 'q' is pressed
         if key == ord('q'):
             break
 

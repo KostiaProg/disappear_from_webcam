@@ -1,1 +1,1 @@
-scikit-learn joblib opencv-python mediapipe numpy
+scikit-learn joblib opencv-python mediapipe numpy pyvirtualcam
